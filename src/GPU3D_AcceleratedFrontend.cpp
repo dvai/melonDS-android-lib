@@ -367,11 +367,11 @@ void BuildAcceleratedScene(
         draw.TriangleCount++;
     };
 
-    const auto appendEdges = [&](AcceleratedSceneDraw& draw, u32 edgeVertexCount) {
+    const auto appendEdges = [&](AcceleratedSceneDraw& draw, u32 firstVertex) {
+        const u32 edgeVertexCount = draw.FirstVertex + draw.VertexCount - firstVertex;
         if (edgeVertexCount < 2u)
             return;
 
-        const u16 firstVertex = static_cast<u16>(draw.FirstVertex);
         for (u32 vertexOffset = 1; vertexOffset < edgeVertexCount; vertexOffset++)
         {
             outScene.EdgeIndices.push_back(static_cast<u16>(firstVertex + vertexOffset - 1u));
@@ -581,7 +581,7 @@ void BuildAcceleratedScene(
             }
 
             draw.VertexCount = static_cast<u32>(outScene.Vertices.size()) - draw.FirstVertex;
-            appendEdges(draw, draw.VertexCount);
+            appendEdges(draw, draw.FirstVertex);
             outScene.Draws.push_back(draw);
             continue;
         }
@@ -679,6 +679,8 @@ void BuildAcceleratedScene(
             }
         }
 
+        const u32 firstOuterVertex = static_cast<u32>(outScene.Vertices.size());
+
         for (u32 vertexIndex = 0; vertexIndex < polygon->NumVertices; vertexIndex++)
         {
             const Vertex* vertex = polygon->Vertices[vertexIndex];
@@ -753,7 +755,7 @@ void BuildAcceleratedScene(
             }
         }
 
-        appendEdges(draw, draw.VertexCount);
+        appendEdges(draw, firstOuterVertex);
         outScene.Draws.push_back(draw);
     }
 }

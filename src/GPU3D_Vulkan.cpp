@@ -6690,11 +6690,11 @@ bool VulkanRenderer3D::createGraphicsPipelines()
                 edgeMarkBlendAttachments,
                 false,
                 VK_COMPARE_OP_ALWAYS,
-                false,
+                true,
                 VK_STENCIL_OP_KEEP,
                 VK_STENCIL_OP_KEEP,
                 VK_STENCIL_OP_KEEP,
-                VK_COMPARE_OP_ALWAYS,
+                VK_COMPARE_OP_EQUAL,
                 &GraphicsEdgeMarkPipelines[wMode],
                 VK_PRIMITIVE_TOPOLOGY_LINE_LIST))
         {
@@ -6708,11 +6708,11 @@ bool VulkanRenderer3D::createGraphicsPipelines()
                 edgeMarkBlendAttachments,
                 false,
                 VK_COMPARE_OP_ALWAYS,
-                false,
+                true,
                 VK_STENCIL_OP_KEEP,
                 VK_STENCIL_OP_KEEP,
                 VK_STENCIL_OP_KEEP,
-                VK_COMPARE_OP_ALWAYS,
+                VK_COMPARE_OP_EQUAL,
                 &GraphicsEdgeMarkAlphaPipelines[wMode],
                 VK_PRIMITIVE_TOPOLOGY_LINE_LIST))
         {
@@ -11034,6 +11034,7 @@ bool VulkanRenderer3D::dispatchGraphicsRasterAndReadback(
 
         bindGraphicsPipelineCached(pipeline);
         bindGraphicsDescriptorSetCached(Triangles[draw.firstTriangle].texArrayIndex);
+        setStencilStateCached(0x3Fu, 0u, (draw.polyAttr >> 24u) & 0x3Fu);
         pushConstants.depthBlendMode = wMode;
         pushConstants.triangleBase = draw.firstTriangle;
         pushConstants.triangleCount = draw.triangleCount;
@@ -12013,6 +12014,7 @@ bool VulkanRenderer3D::dispatchGraphicsRasterAndReadback(
                     const GraphicsPolygonDraw& next = GraphicsPolygons[last + 1u];
                     const VkRect2D nextScissor = drawGraphicsScissor(next);
                     if (!canBatchAlphaEdges(next, nextScissor)
+                        || ((next.polyAttr ^ draw.polyAttr) & 0x3F000000u) != 0u
                         || static_cast<u64>(draw.firstEdgeIndex) + indexCount != next.firstEdgeIndex
                         || Triangles[next.firstTriangle].texArrayIndex != textureIndex)
                         break;
@@ -14259,10 +14261,18 @@ void VulkanRenderer3D::buildGraphicsTriangleList(GPU& gpu, bool usePreparedGeome
             }
             if (requiresRectangle && !boundedRectangle)
                 return std::nullopt;
+            const s64 texelStep = 16 * std::abs(determinant);
+            const bool unitTexelMapping =
+                (std::abs(sx) == texelStep && sy == 0 && tx == 0 && std::abs(ty) == texelStep)
+                || (sx == 0 && std::abs(sy) == texelStep && std::abs(tx) == texelStep && ty == 0);
+            const bool centerUnitTexels = scale > 1 && boundedRectangle && !hasSubpixelOffset && unitTexelMapping;
+            const auto textureOrigin = [centerUnitTexels](s16 coord) -> double {
+                return centerUnitTexels ? (static_cast<int>(coord) & ~15) + 8 : coord;
+            };
             const double divisor = static_cast<double>(determinant) * scale;
             return LinearTexcoordPlane{
                 {(origin.FinalPosition[0] + 0.5) * scale, (origin.FinalPosition[1] + 0.5) * scale},
-                {static_cast<double>(origin.TexCoords[0]), static_cast<double>(origin.TexCoords[1])},
+                {textureOrigin(origin.TexCoords[0]), textureOrigin(origin.TexCoords[1])},
                 {static_cast<double>(sx) / divisor, static_cast<double>(tx) / divisor},
                 {static_cast<double>(sy) / divisor, static_cast<double>(ty) / divisor},
                 bounds,
