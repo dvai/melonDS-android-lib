@@ -1644,6 +1644,7 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
         return nullptr;
     }
 
+    const auto bootLayout = fixes::BootLayout::Identify(romdata.get(), romlen);
     auto [cartrom, cartromsize] = PadToPowerOf2(std::move(romdata), romlen);
 
     NDSHeader header {};
@@ -1735,6 +1736,7 @@ std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&& romdata, u32 romlen
     else
         cart = std::make_unique<CartRetail>(std::move(cartrom), cartromsize, cartid, badDSiDump, romparams, std::move(sram), sramlen, userdata);
 
+    cart->bootLayout = bootLayout;
     args = std::nullopt;
     return cart;
 }

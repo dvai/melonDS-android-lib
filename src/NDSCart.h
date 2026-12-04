@@ -28,6 +28,7 @@
 #include "Savestate.h"
 #include "NDS_Header.h"
 #include "FATStorage.h"
+#include "fixes/BootLayout.h"
 #include "ROMList.h"
 
 namespace melonDS
@@ -111,6 +112,11 @@ public:
     [[nodiscard]] bool IsDSiCapable() const { return IsDSi; }
     [[nodiscard]] const u8* GetROM() const { return ROM.get(); }
     [[nodiscard]] u32 GetROMLength() const { return ROMLength; }
+    [[nodiscard]] const fixes::BootLayout& GetBootLayout() const { return bootLayout; }
+private:
+    friend std::unique_ptr<CartCommon> ParseROM(std::unique_ptr<u8[]>&&, u32, void*, std::optional<NDSCartArgs>&&);
+    fixes::BootLayout bootLayout;
+
 protected:
     void ReadROM(u32 addr, u32 len, u8* data, u32 offset) const;
 

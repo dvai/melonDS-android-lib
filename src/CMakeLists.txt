@@ -13,6 +13,8 @@ add_library(core STATIC
     ARMInterpreter_Branch.cpp
     ARMInterpreter_LoadStore.cpp
     CP15.cpp
+    fixes/BootLayout.cpp
+    teakra/src/makedsp1/sha256.cpp
     CRC32.cpp
     DMA.cpp
     DMA_Timings.h

@@ -53,9 +53,9 @@ void A_BX(ARM* cpu)
 
 void A_BLX_REG(ARM* cpu)
 {
-    u32 lr = cpu->R[15] - 4;
-    cpu->JumpTo(cpu->R[cpu->CurInstr & 0xF]);
-    cpu->R[14] = lr;
+    const u32 target = cpu->R[cpu->CurInstr & 0xF];
+    cpu->R[14] = cpu->R[15] - 4;
+    cpu->JumpTo(target);
 }
 
 
@@ -84,9 +84,9 @@ void T_BLX_REG(ARM* cpu)
         return;
     }
 
-    u32 lr = cpu->R[15] - 1;
-    cpu->JumpTo(cpu->R[(cpu->CurInstr >> 3) & 0xF]);
-    cpu->R[14] = lr;
+    const u32 target = cpu->R[(cpu->CurInstr >> 3) & 0xF];
+    cpu->R[14] = cpu->R[15] - 1;
+    cpu->JumpTo(target);
 }
 
 void T_B(ARM* cpu)

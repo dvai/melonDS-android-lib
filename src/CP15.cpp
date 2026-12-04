@@ -586,6 +586,12 @@ void ARMv5::CP15Write(u32 id, u32 val)
     case 0x661:
     case 0x670:
     case 0x671:
+        if (id == 0x620 && NDS.ConsoleType == 0 && (CP15Control & 1))
+        {
+            const auto* cart = NDS.GetNDSCart();
+            if (cart && cart->GetBootLayout().KeepsRegion2(PU_Region[2], val, PU_CodeRW))
+                return;
+        }
         char log_output[1024];
         PU_Region[(id >> 4) & 0xF] = val;
 

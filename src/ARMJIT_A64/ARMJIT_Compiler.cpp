@@ -707,6 +707,9 @@ JitBlockEntry Compiler::CompileBlock(ARM* cpu, bool thumb, FetchedInstr instrs[]
         CompileFunc comp = Thumb
             ? T_Comp[CurInstr.Info.Kind]
             : A_Comp[CurInstr.Info.Kind];
+        if (Num == 0 && (Thumb ? CurInstr.Info.Kind == ARMInstrInfo::tk_BLX_REG
+                              : CurInstr.Info.Kind == ARMInstrInfo::ak_BLX_REG))
+            comp = nullptr;
 
         Exit = i == (instrsCount - 1) || (CurInstr.BranchFlags & branch_FollowCondNotTaken);
 
