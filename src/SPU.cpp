@@ -506,6 +506,7 @@ SPU::~SPU()
     };
     destroyNodes(std::move(OutputSpillActive));
     destroyNodes(std::move(OutputSpillFree));
+    free(OutputBuffer);
     Platform::Mutex_Free(AudioLock);
     AudioLock = nullptr;
     blip_delete(BlipLeft);
