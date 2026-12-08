@@ -2002,9 +2002,9 @@ void GPU::MapVRAM_CD(u32 bank, u8 cnt) noexcept
     u8 oldcnt = VRAMCNT[bank];
     VRAMCNT[bank] = cnt;
 
-    VRAMSTAT &= ~(1 << (bank-2));
-
     if (oldcnt == cnt) return;
+
+    VRAMSTAT &= ~(1 << (bank-2));
 
     if (LogVuelcoActivo())
         fprintf(stderr, "[vuelco] f=%u vc=%u VRAMCNT %c %02X->%02X\n",
