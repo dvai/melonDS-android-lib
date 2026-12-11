@@ -3989,6 +3989,9 @@ void SoftRenderer::CaptureFaithfulLineRegs(u32 line, int n3dline,
 
     if (engine == 0u)
         w[25] = (u32)GPU.GPU3D.GetRenderXPos() & 0x1FFu;
+
+    const u32 backdrop = GPU.ReadPalette<u16>(engine * 0x400u) & 0x7FFFu;
+    w[25] |= backdrop << 16;
 }
 
 void SoftRenderer::ClearStructuredVulkan2DObjCaptureLineIdentity(u32 line) noexcept
