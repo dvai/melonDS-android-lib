@@ -2,6 +2,7 @@
 #include <EGL/egl.h>
 #include <GLES3/gl32.h>
 #include "libretro.h"
+#include "save_compat.h"
 #include <vector>
 #include <cstdio>
 #include <cstring>
@@ -91,6 +92,23 @@ static void receive(const void *data, unsigned w, unsigned h, size_t pitch) {
     ++frames;
 }
 int main() {
+    // Synthetic ACVJ header with seed 0x12345678. Neither a ROM nor a
+    // player's save is needed to exercise both BIOS decisions.
+    uint8_t save[8192] = {0xdf, 0xc0, 0xad, 0xde, 2, 1};
+    save[0x90] = 0x78;
+    save[0x91] = 0x56;
+    save[0x92] = 0x34;
+    save[0x93] = 0x12;
+    save[0x80] = 0x5e;
+    save[0x81] = 0xb0;
+    if (!save_compat::usesPreviousHD(save, sizeof save) ||
+        save_compat::usesPreviousHD(save, 512) ||
+        save_compat::usesPreviousHD(nullptr, sizeof save))
+        return 11;
+    save[0x80] = 0xc6;
+    save[0x81] = 0xea;
+    if (save_compat::usesPreviousHD(save, sizeof save))
+        return 12;
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (!eglInitialize(display, nullptr, nullptr))
         return 10;

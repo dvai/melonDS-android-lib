@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "libretro.h"
 #include "NDS.h"
+#include "legacy_bios.h"
+#include "save_compat.h"
 #include "GPU3D_OpenGL.h"
 #include <GLES3/gl32.h>
 #include <android/log.h>
@@ -24,6 +26,8 @@ unsigned scale = 1;
 // Upstream serializes all 16 MiB of RAM even in DS mode, plus VRAM,
 // device registers and the entire game-specific battery memory.
 size_t stateBytes = 0;
+bool checkSaveBios = false;
+bool dawnOfSorrow = false;
 constexpr const char *option = "melonds_opengl_resolution";
 
 bool canMapJitCode() {
@@ -122,6 +126,18 @@ void boot() {
     ds->RTC.SetDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
     ds->SetupDirectBoot("game.nds");
     ds->Start();
+    checkSaveBios = dawnOfSorrow;
+}
+
+// libretro restores SRAM after retro_load_game. Select the ARM9 image before
+// execution, including after a state load (BIOS bytes aren't serialized).
+void selectSaveBios() {
+    checkSaveBios = false;
+    auto image = save_compat::usesPreviousHD(ds->GetNDSSave(), ds->GetNDSSaveLength())
+            ? bios_arm9_bin : legacy_bios::arm9;
+    const auto &logo = ds->GetNDSCart()->GetHeader().NintendoLogo;
+    std::memcpy(image.data() + 0x20, logo, sizeof(logo)); // preserve SetupDirectBoot
+    ds->SetARM9BIOS(image);
 }
 void controls() {
     pollInput();
@@ -164,7 +180,7 @@ void retro_set_controller_port_device(unsigned, unsigned) {}
 void retro_init() {}
 unsigned retro_api_version() { return RETRO_API_VERSION; }
 void retro_get_system_info(retro_system_info *info) {
-    *info = {"melonDS HD", "1.1-5462f4e", "nds", false, false};
+    *info = {"melonDS HD", "1.1-5462f4e-r2", "nds", false, false};
 }
 void retro_get_system_av_info(retro_system_av_info *info) {
     *info = {{256 * scale, 384 * scale, 1024, 1536, 2.f / 3}, {59.826098, 48000}};
@@ -178,6 +194,7 @@ bool retro_load_game(const retro_game_info *game) {
     auto cart = NDSCart::ParseROM(static_cast<const u8 *>(game->data), game->size);
     if (!cart)
         return false;
+    dawnOfSorrow = std::memcmp(cart->GetHeader().GameCode, "ACVJ", 4) == 0;
     NDSArgs args;
     if (!canMapJitCode()) {
         __android_log_print(ANDROID_LOG_WARN, "SaveDeckDS", "RWX mmap unavailable; disabling JIT");
@@ -210,6 +227,8 @@ void retro_deinit() { retro_unload_game(); }
 void retro_run() {
     if (!ds)
         return;
+    if (checkSaveBios)
+        selectSaveBios();
     bool updated = false;
     if (readFbo && env(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated) {
         scale = requestedScale();
@@ -245,7 +264,10 @@ bool retro_unserialize(const void *data, size_t size) {
     if (len < 16 || len > size)
         return false;
     Savestate state(const_cast<void *>(data), len, false);
-    return !state.Error && ds->DoSavestate(&state) && !state.Error;
+    if (state.Error || !ds->DoSavestate(&state) || state.Error)
+        return false;
+    checkSaveBios = dawnOfSorrow;
+    return true;
 }
 void *retro_get_memory_data(unsigned id) {
     return ds && id == RETRO_MEMORY_SAVE_RAM ? ds->GetNDSSave() : nullptr;

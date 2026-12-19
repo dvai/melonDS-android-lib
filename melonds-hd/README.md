@@ -64,3 +64,25 @@ SRAM, save/load and context recreation on devices with and without GLES 3.2.
 The adapter is licensed under [GPL-3.0-or-later](../LICENSE). The reduced
 [libretro API header](libretro.h) retains its [MIT notice](THIRD_PARTY_NOTICES.md).
 See the individual upstream files for their copyright and license notices.
+
+## Battery save compatibility (r2)
+
+The Japanese Dawn of Sorrow cartridge (game code `ACVJ`, including translations
+that keep that code) passes a 32-bit seed to the ARM9 CRC16 service. The
+backend FreeBIOS masks the seed to 16 bits. Legacy libretro/melonDS keeps
+the upper bits, so the game can reject a valid save after a core switch.
+
+For this cartridge alone, the adapter selects the legacy ARM9 image for
+new and legacy saves. It keeps the backend image for saves whose 8 KiB
+header matches the previous HD checksum. Selection runs after the frontend
+supplies SRAM and before the first frame, including on reset and state load.
+It does not convert prior HD saves for use in a different emulator. Back up
+both files before switching. Other cartridges and the ARM7 BIOS are unchanged.
+
+The [ARM9 replacement](legacy_bios.h) comes from
+[libretro/melonDS FreeBIOS.h](https://github.com/libretro/melonDS/blob/master/src/FreeBIOS.h)
+(Git blob `3d54c787db5399d47c998db5c37cf607723f7e4a`). The file includes
+the original copyright and license. The smoke test uses synthetic header
+data. For a device regression, use a copy of an existing legacy save,
+cold boot HD, save in-game, then cold boot the original core and verify
+the new progress. Repeat in reverse without loading a save state.
