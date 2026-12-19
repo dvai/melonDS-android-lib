@@ -1,3 +1,17 @@
+# melonDS HD for SaveDeck
+
+This fork builds a Nintendo DS libretro core for Android ARM64. It renders 3D
+at 1×–4× resolution on OpenGL ES 3.2 (2× by default) and falls back to
+native resolution in software.
+
+[Build and test the core](melonds-hd/README.md) · [Android adapter](melonds-hd/) · [GPL license](LICENSE)
+
+The fork is based on [SapphireRhodonite/melonDS-android-lib at 5462f4e](https://github.com/SapphireRhodonite/melonDS-android-lib/commit/5462f4ec4b9c7e4154af534efbd06b99eb9db8b9).
+It includes the SaveDeck libretro adapter, RGB output for the frontend and
+Android JIT memory changes. The upstream project notes follow below.
+
+---
+
 # melonDS Android
 
 Android port of the DS emulator, melonDS.
