@@ -1,0 +1,263 @@
+--- a/build/source/src/GPU3D.cpp
++++ b/build/source/src/GPU3D.cpp
+@@ -16,6 +16,7 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+
++#include "WideMelon.h"
+ #include <stdio.h>
+ #include <string.h>
+ #include <algorithm>
+@@ -1395,6 +1396,7 @@
+
+     UpdateClipMatrix();
+     vertextrans->Position[0] = (vertex[0]*ClipMatrix[0] + vertex[1]*ClipMatrix[4] + vertex[2]*ClipMatrix[8] + vertex[3]*ClipMatrix[12]) >> 12;
++    vertextrans->Position[0] = WideMelon::ProjectX(vertextrans->Position[0]);
+     vertextrans->Position[1] = (vertex[0]*ClipMatrix[1] + vertex[1]*ClipMatrix[5] + vertex[2]*ClipMatrix[9] + vertex[3]*ClipMatrix[13]) >> 12;
+     vertextrans->Position[2] = (vertex[0]*ClipMatrix[2] + vertex[1]*ClipMatrix[6] + vertex[2]*ClipMatrix[10] + vertex[3]*ClipMatrix[14]) >> 12;
+     vertextrans->Position[3] = (vertex[0]*ClipMatrix[3] + vertex[1]*ClipMatrix[7] + vertex[2]*ClipMatrix[11] + vertex[3]*ClipMatrix[15]) >> 12;
+@@ -1617,6 +1619,7 @@
+         s32 z = cube[i].Position[2];
+
+         cube[i].Position[0] = ((s64)x*ClipMatrix[0] + (s64)y*ClipMatrix[4] + (s64)z*ClipMatrix[8] + (s64)0x1000*ClipMatrix[12]) >> 12;
++        cube[i].Position[0] = WideMelon::ProjectX(cube[i].Position[0]);
+         cube[i].Position[1] = ((s64)x*ClipMatrix[1] + (s64)y*ClipMatrix[5] + (s64)z*ClipMatrix[9] + (s64)0x1000*ClipMatrix[13]) >> 12;
+         cube[i].Position[2] = ((s64)x*ClipMatrix[2] + (s64)y*ClipMatrix[6] + (s64)z*ClipMatrix[10] + (s64)0x1000*ClipMatrix[14]) >> 12;
+         cube[i].Position[3] = ((s64)x*ClipMatrix[3] + (s64)y*ClipMatrix[7] + (s64)z*ClipMatrix[11] + (s64)0x1000*ClipMatrix[15]) >> 12;
+--- a/build/source/src/GPU3D_OpenGL.cpp
++++ b/build/source/src/GPU3D_OpenGL.cpp
+@@ -16,6 +16,7 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+
++#include "WideMelon.h"
+ #include "GPU3D_OpenGL.h"
+
+ #include <algorithm>
+@@ -61,9 +62,7 @@
+
+ u32 ResolveOpenGlVertexX(const Vertex& vertex, int scale)
+ {
+-    return scale > 1
+-        ? static_cast<u32>((vertex.HiresPosition[0] * scale) >> 4)
+-        : vertex.FinalPosition[0];
++    return static_cast<u32>((uint64_t(vertex.HiresPosition[0]) * scale * WideMelon::Width()) / (16 * 256));
+ }
+
+ u32 ResolveOpenGlVertexY(const Vertex& vertex, int scale)
+@@ -462,7 +461,7 @@
+     ScaleFactor = scale;
+     BetterPolygons = betterpolygons;
+
+-    ScreenW = 256 * scale;
++    ScreenW = WideMelon::Width() * scale;
+     ScreenH = 192 * scale;
+
+     glBindTexture(GL_TEXTURE_2D, ColorBufferTex);
+@@ -778,7 +777,7 @@
+                 cS *= cW;
+                 cT *= cW;
+
+-                cX = (cX * ScaleFactor) >> 4;
++                cX = (uint64_t(cX) * ScaleFactor * WideMelon::Width()) / (16 * 256);
+                 cY = (cY * ScaleFactor) >> 4;
+
+                 u32 w = (u32)cW;
+@@ -1479,7 +1478,8 @@
+     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
+     GLenum bufferAttachment = GL_COLOR_ATTACHMENT0;
+     glDrawBuffers(1, &bufferAttachment);
+-    glBlitFramebuffer(0, 0, ScreenW, ScreenH, 0, 0, 256, 192, GL_COLOR_BUFFER_BIT, GL_NEAREST);
++    const int pad = (ScreenW - 256 * ScaleFactor) / 2;
++    glBlitFramebuffer(pad, 0, ScreenW - pad, ScreenH, 0, 0, 256, 192, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+     glBindBuffer(GL_PIXEL_PACK_BUFFER, PixelbufferID);
+     glBindFramebuffer(GL_READ_FRAMEBUFFER, DownscaleFramebuffer);
+--- a/build/source/src/GPU_OpenGL.cpp
++++ b/build/source/src/GPU_OpenGL.cpp
+@@ -16,6 +16,7 @@
+     with melonDS. If not, see http://www.gnu.org/licenses/.
+ */
+
++#include "WideMelon.h"
+ #include "GPU_OpenGL.h"
+
+ #include <assert.h>
+@@ -202,7 +203,7 @@
+         return;
+
+     Scale = scale;
+-    ScreenW = 256 * scale;
++    ScreenW = WideMelon::Width() * scale;
+     ScreenH = (384+2) * scale;
+
+     for (int i = 0; i < 2; i++)
+@@ -252,6 +253,8 @@
+     // TODO: select more shaders (filtering, etc)
+     glUseProgram(CompShader);
+     glUniform1ui(CompScaleLoc, Scale);
++    const bool upper3D = gpu.SwapSelladoBuffer[backbuf] && (gpu.GPU2D_A.DispCnt & 0x10108) == 0x10108;
++    glUniform1i(glGetUniformLocation(CompShader, "wideTop"), upper3D);
+
+     glActiveTexture(GL_TEXTURE0);
+     glBindTexture(GL_TEXTURE_2D, CompScreenInputTex);
+--- a/build/source/src/GPU_OpenGL_shaders.h
++++ b/build/source/src/GPU_OpenGL_shaders.h
+@@ -42,10 +42,11 @@
+
+ const char* kCompositorFS_Nearest = R"(#version 320 es
+
+-precision mediump float;
++precision highp float;
+ precision mediump usampler2D;
+
+ uniform uint u3DScale;
++uniform bool wideTop;
+
+ uniform usampler2D ScreenTex;
+ uniform sampler2D _3DTex;
+@@ -56,7 +57,12 @@
+
+ void main()
+ {
+-    ivec4 pixel = ivec4(texelFetch(ScreenTex, ivec2(fTexcoord), 0));
++    // Native 2D and bottom LCD stay centered. Only the top 3D layer extends.
++    float w = float(textureSize(_3DTex, 0).x) / float(u3DScale);
++    float wideX = fTexcoord.x * (w / 256.0);
++    vec2 lcd = vec2(wideX - (w - 256.0) * 0.5, fTexcoord.y);
++    bool side = lcd.x < 0.0 || lcd.x >= 256.0;
++    ivec4 pixel = side ? ivec4(0) : ivec4(texelFetch(ScreenTex, ivec2(lcd), 0));
+
+     ivec4 mbright = ivec4(texelFetch(ScreenTex, ivec2(256*3, int(fTexcoord.y)), 0));
+     int dispmode = mbright.b & 0x3;
+@@ -65,11 +71,21 @@
+     // mbright.b bit7 == HOFS bit8 (sign)
+     float _3dxpos = float(mbright.a - ((mbright.b & 0x80) * 2));
+
+-    if (dispmode == 1)
++    if (side)
++    {
++        float x = wideX + _3dxpos;
++        if (!wideTop || fTexcoord.y >= 192.0 || dispmode != 1 || x < 0.0 || x >= w) {
++            oColor = vec4(0.0,0.0,0.0,1.0);
++            return;
++        }
++        vec4 color = texelFetch(_3DTex, ivec2(vec2(x, fTexcoord.y) * float(u3DScale)), 0).bgra;
++        pixel = ivec4(color * vec4(63,63,63,31));
++    }
++    else if (dispmode == 1)
+     {
+         ivec4 val1 = pixel;
+-        ivec4 val2 = ivec4(texelFetch(ScreenTex, ivec2(fTexcoord) + ivec2(256,0), 0));
+-        ivec4 val3 = ivec4(texelFetch(ScreenTex, ivec2(fTexcoord) + ivec2(512,0), 0));
++        ivec4 val2 = ivec4(texelFetch(ScreenTex, ivec2(lcd) + ivec2(256,0), 0));
++        ivec4 val3 = ivec4(texelFetch(ScreenTex, ivec2(lcd) + ivec2(512,0), 0));
+
+         int compmode = val3.a & 0xF;
+         int eva, evb, evy;
+@@ -78,7 +94,7 @@
+         {
+             // 3D on top, blending
+
+-            float xpos = fTexcoord.x + _3dxpos;
++            float xpos = wideX + _3dxpos;
+             float ypos = mod(fTexcoord.y, 192.0);
+             ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos) * float(u3DScale)), 0).bgra
+                          * vec4(63,63,63,31));
+@@ -98,7 +114,7 @@
+         {
+             // 3D on bottom, blending
+
+-            float xpos = fTexcoord.x + _3dxpos;
++            float xpos = wideX + _3dxpos;
+             float ypos = mod(fTexcoord.y, 192.0);
+             ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*float(u3DScale)), 0).bgra
+                          * vec4(63,63,63,31));
+@@ -118,7 +134,7 @@
+         {
+             // 3D on top, normal/fade
+
+-            float xpos = fTexcoord.x + _3dxpos;
++            float xpos = wideX + _3dxpos;
+             float ypos = mod(fTexcoord.y, 192.0);
+             ivec4 _3dpix = ivec4(texelFetch(_3DTex, ivec2(vec2(xpos, ypos)*float(u3DScale)), 0).bgra
+                          * vec4(63,63,63,31));
+--- a/bridge.cpp
++++ b/bridge.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #include "libretro.h"
+ #include "NDS.h"
++#include "WideMelon.h"
+ #include "legacy_bios.h"
+ #include "save_compat.h"
+ #include "GPU3D_OpenGL.h"
+@@ -46,7 +47,7 @@
+     return 2;
+ }
+ void geometry() {
+-    retro_game_geometry g{256 * scale, 384 * scale, 1024, 1536, 2.f / 3};
++    retro_game_geometry g{unsigned(WideMelon::Width()) * scale, 384 * scale, 1368, 1536, WideMelon::Width() / 384.f};
+     env(RETRO_ENVIRONMENT_SET_GEOMETRY, &g);
+ }
+ void destroyContext() {
+@@ -56,6 +57,7 @@
+         glDeleteFramebuffers(1, &readFbo);
+         readFbo = 0;
+     }
++    WideMelon::active = false;
+     scale = 1;
+ }
+ void resetContext() {
+@@ -66,6 +68,7 @@
+     glGetIntegerv(GL_MINOR_VERSION, &minor);
+     if ((major > 3 || (major == 3 && minor >= 2)) && hw.get_current_framebuffer &&
+         hw.get_current_framebuffer()) {
++        WideMelon::active = true;
+         auto renderer = GLRenderer::New();
+         if (renderer) {
+             glGenFramebuffers(1, &readFbo);
+@@ -77,6 +80,7 @@
+             }
+         }
+     }
++    WideMelon::active = readFbo != 0;
+     if (!readFbo)
+         __android_log_print(ANDROID_LOG_WARN, "SaveDeckDS", "GLES %d.%d: using software", major, minor);
+     geometry();
+@@ -109,7 +113,7 @@
+     glDisable(GL_SCISSOR_TEST);
+     // WatermelonDS puts two native padding lines between LCDs. Copy both
+     // halves in GPU memory, with DS row zero at texture coordinate zero.
+-    const int w = 256 * scale, h = 192 * scale, gap = 2 * scale;
++    const int w = WideMelon::Width() * scale, h = 192 * scale, gap = 2 * scale;
+     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+     glBlitFramebuffer(0, h + gap, w, 2 * h + gap, 0, h, w, 2 * h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+@@ -154,7 +158,12 @@
+     auto pointer = [](unsigned id) { return int(input(0, RETRO_DEVICE_POINTER, 0, id)); };
+     int y = pointer(RETRO_DEVICE_ID_POINTER_Y);
+     if (pointer(RETRO_DEVICE_ID_POINTER_PRESSED) && y >= 0)
+-        ds->TouchScreen((pointer(RETRO_DEVICE_ID_POINTER_X) + 32768) / 256, y * 192 / 32768);
++        {
++            // The frontend provides normalized coordinates in the full stacked frame.
++            int x = ((pointer(RETRO_DEVICE_ID_POINTER_X) + 32767) * WideMelon::Width() + 171) / 65534;
++            x -= (WideMelon::Width() - 256) / 2;
++            ds->TouchScreen(std::clamp(x, 0, 255), y * 192 / 32768);
++        }
+     else
+         ds->ReleaseScreen();
+ }
+@@ -180,10 +189,10 @@
+ void retro_init() {}
+ unsigned retro_api_version() { return RETRO_API_VERSION; }
+ void retro_get_system_info(retro_system_info *info) {
+-    *info = {"melonDS HD", "1.1-5462f4e-r2", "nds", false, false};
++    *info = {"SaveDeck WideMelon", "5462f4e-6ff56eb", "nds", false, false};
+ }
+ void retro_get_system_av_info(retro_system_av_info *info) {
+-    *info = {{256 * scale, 384 * scale, 1024, 1536, 2.f / 3}, {59.826098, 48000}};
++    *info = {{unsigned(WideMelon::Width()) * scale, 384 * scale, 1368, 1536, WideMelon::Width() / 384.f}, {59.826098, 48000}};
+ }
+ bool retro_load_game(const retro_game_info *game) {
+     if (!game || !game->data || game->size < 512 || game->size > 536870912 || ds)
