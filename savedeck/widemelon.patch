@@ -63,6 +63,24 @@
                  cY = (cY * ScaleFactor) >> 4;
 
                  u32 w = (u32)cW;
+@@ -796,7 +795,7 @@
+                           ((u32)cB << 16) |
+                           (alpha << 24);
+
+-                *vptr++ = (u16)cS | ((u16)cT << 16);
++                *vptr++ = static_cast<u16>(static_cast<s32>(cS)) | (static_cast<u16>(static_cast<s32>(cT)) << 16);
+
+                 // Split TexParam into 2 because some GPUs don't have 32 bit ints. TexPalette only uses 13 bits
+                 *vptr++ = vtxattr | (zshift << 16);
+@@ -910,7 +909,7 @@
+     u32 flags = 0;
+     if (gpu3d.RenderPolygonRAM[0]->WBuffer) flags |= RenderFlag_WBuffer;
+
+-    if (h != 192) glScissor(0, y<<ScaleFactor, 256<<ScaleFactor, h<<ScaleFactor);
++    if (h != 192) glScissor(0, y * ScaleFactor, ScreenW, h * ScaleFactor);
+
+     GLboolean fogenable = (gpu3d.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;
+
 @@ -1479,7 +1478,8 @@
      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DownscaleFramebuffer);
      GLenum bufferAttachment = GL_COLOR_ATTACHMENT0;
@@ -209,7 +227,7 @@
      scale = 1;
  }
  void resetContext() {
-@@ -66,6 +68,7 @@
+@@ -66,17 +68,20 @@
      glGetIntegerv(GL_MINOR_VERSION, &minor);
      if ((major > 3 || (major == 3 && minor >= 2)) && hw.get_current_framebuffer &&
          hw.get_current_framebuffer()) {
@@ -217,7 +235,12 @@
          auto renderer = GLRenderer::New();
          if (renderer) {
              glGenFramebuffers(1, &readFbo);
-@@ -77,6 +80,7 @@
+             if (readFbo) {
+                 scale = requestedScale();
+                 renderer->SetRenderSettings(true, scale);
++                renderer->SetCoverageFixSettings(true, 1.0f, 0.0001f, true, true, false);
+                 ds->GPU.SetRenderer3D(std::move(renderer));
+                 __android_log_print(ANDROID_LOG_INFO, "SaveDeckDS", "GLES %d.%d: active at %ux", major, minor, scale);
              }
          }
      }
@@ -225,7 +248,7 @@
      if (!readFbo)
          __android_log_print(ANDROID_LOG_WARN, "SaveDeckDS", "GLES %d.%d: using software", major, minor);
      geometry();
-@@ -109,7 +113,7 @@
+@@ -109,7 +114,7 @@
      glDisable(GL_SCISSOR_TEST);
      // WatermelonDS puts two native padding lines between LCDs. Copy both
      // halves in GPU memory, with DS row zero at texture coordinate zero.
@@ -234,7 +257,7 @@
      glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
      glBlitFramebuffer(0, h + gap, w, 2 * h + gap, 0, h, w, 2 * h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
      glBindFramebuffer(GL_FRAMEBUFFER, 0);
-@@ -154,7 +158,12 @@
+@@ -154,7 +159,12 @@
      auto pointer = [](unsigned id) { return int(input(0, RETRO_DEVICE_POINTER, 0, id)); };
      int y = pointer(RETRO_DEVICE_ID_POINTER_Y);
      if (pointer(RETRO_DEVICE_ID_POINTER_PRESSED) && y >= 0)
@@ -248,7 +271,7 @@
      else
          ds->ReleaseScreen();
  }
-@@ -180,10 +189,10 @@
+@@ -180,10 +190,10 @@
  void retro_init() {}
  unsigned retro_api_version() { return RETRO_API_VERSION; }
  void retro_get_system_info(retro_system_info *info) {
